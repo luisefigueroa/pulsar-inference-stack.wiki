@@ -17,7 +17,7 @@ A long-context, text-only serving recipe for coding, chat, and tool-using applic
 | Sampling defaults | Temperature `1.0`, top-p `0.95` |
 | Speculative decoding | Bundled DFlash draft, 7 speculative tokens, draft TP2 |
 | Runtime | Marlin MoE, `TRITON_ATTN_DIFFKV` attention, eager execution |
-| Measurement status | Completed AA-LCR diagnostic below; other results are added as verified data becomes available |
+| Measurement status | Completed AA-LCR and C1/C2 performance diagnostics below; other results are added as verified data becomes available |
 
 Model capabilities: [upstream model card](https://huggingface.co/XiaomiMiMo/MiMo-V2.6-Flash-RL/blob/5711b268169967567844e1e560e8a3966da959b1/README.md). Serving settings: [pinned Pulsar spec](https://github.com/luisefigueroa/pulsar-inference-stack/blob/8681bf81348cddf4a6fa6564be5d64ce7a46b4ff/releases/1559076fd5af3001369b871b3ce983bf199ac0053c674e119a4a6acabd2ec435.json).
 
@@ -35,7 +35,7 @@ See [vLLM argument definitions](https://docs.vllm.ai/en/latest/cli/serve/) for c
 
 ## Measured results
 
-As of October 5, 2026, the completed long-context diagnostic below applies to this exact spec. Other benchmark coverage remains incomplete. These diagnostic results do not constitute catalog qualification or a sustained production-stability claim.
+As of October 5, 2026, the completed long-context and performance diagnostics below apply to this exact spec. Other benchmark coverage remains incomplete. These diagnostic results do not constitute catalog qualification or a sustained production-stability claim.
 
 ### AA-LCR v1.1 long-context reasoning
 
@@ -58,14 +58,35 @@ The primary **73/100** preserves the frozen official keys. Publication of the de
 
 The historical pilot used the previous parser/default configuration and retains its own recipe identity. Differences in serving defaults, sampling outcomes and grading prevent attributing the matched-subset improvement to one cause. The image and QKV requantization path remained unchanged; this benchmark does not establish causation from QKV rounding, padding or speculative decoding.
 
+### C1/C2 performance repeat
+
+Completed October 5, 2026 on effective spec `1559076fd5af3001369b871b3ce983bf199ac0053c674e119a4a6acabd2ec435`, model revision `5711b268169967567844e1e560e8a3966da959b1`, and image digest `sha256:4c87d448318a2f887b6b2cfe65e1dcca1d5859f0e8dcc8c3f6923d28c02d4dd8` — the recipe documented here. **60/60 measured responses were eligible**, plus **nine warmups** excluded from the statistics. This was one session with ten measured prompts per condition. C2 requests ran in synchronized pairs, with both responses finishing before the next pair started.
+
+| Target input tokens | Concurrency | Median TTFT (s) | Median completion (s) | Median output (tokens/s) | Aggregate (tokens/s) |
+|---|---:|---:|---:|---:|---:|
+| 1K | 1 | 0.83 | 85.97 | 28.64 | 28.14 |
+| 1K | 2 | 1.43 | 110.87 | 20.15 | 39.49 |
+| 10K | 1 | 6.57 | 115.46 | 28.80 | 27.45 |
+| 10K | 2 | 10.06 | 159.00 | 21.23 | 38.66 |
+| 100K | 1 | 117.85 | 359.07 | 18.99 | 12.69 |
+| 100K | 2 | 172.56 | 515.01 | 13.75 | 16.28 |
+
+Inputs and reported output counts use `o200k_base`; input lengths were within five percent of their targets. Eligible answers met minimum lengths of 1,000, 1,500 and 2,000 tokens for the 1K, 10K and 100K conditions respectively. Requests explicitly enabled thinking, temperature **1.0**, top-p **0.95**, a **32,768-native-token completion ceiling** and **3,600-second request deadline**; the six conditions shared a six-hour generation budget. No model reasoning effort, separate thinking budget or seed was supplied. These client limits differ from the AA-LCR test above.
+
+TTFT includes the first reasoning or answer token. Median output speed includes reasoning and answer text, excluding the entire first text event; DFlash can emit multiple tokens in that event. Completion latency ends at the stream’s `[DONE]` event. Aggregate throughput divides measured output tokens by condition wall time, including prefill, client overhead and synchronized-wave tails.
+
+All six drivers exited successfully. Before/after checks confirmed the same spec, service, image and both rank boots. The final snapshot was healthy and idle with **zero cumulative preemptions**; the sampler was stopped and post-cleanup health verified. These observations cover this campaign, not a general soak qualification.
+
+This single-session local C2 test does not reproduce AA’s parallel-request conditions or rolling observation windows. It measures neither answer correctness nor DFlash speedup, and the 100K input conditions do not establish 500K capacity. Output speed was **0.7%–14.5% below the historical pilot**, without an established cause. Publication of the detailed performance report and supporting evidence is pending.
+
 ### Remaining coverage
 
 | Area | Current coverage |
 |---|---|
 | Stability | 100 requests completed under the AA-LCR conditions above, with service continuity checks; no sustained soak guarantee or general failure-rate result published |
 | Accuracy | Completed AA-LCR diagnostic above; other exact-recipe quality benchmarks remain to be added |
-| Performance | C1/C2 repeat at 1K, 10K and 100K inputs was still in progress at review; no final throughput or DFlash speedup result published here |
-| Latency | The same performance repeat is preliminary; no final exact-recipe TTFT, inter-token or end-to-end latency table published here |
+| Performance | Completed C1/C2 throughput table above at 1K, 10K and 100K inputs; no controlled DFlash speedup measurement |
+| Latency | Completed median TTFT and stream-completion latency above; no inter-token or broader workload/tail-latency qualification |
 | Operating headroom | No exact-recipe peak-memory or minimum-free-memory measurement published here |
 
 [PR #36](https://github.com/luisefigueroa/pulsar-inference-stack/pull/36) published this as a spec-only contribution, with `state` and `review` unset. This revision adds tool, reasoning, thinking and sampling defaults to the previous 500K recipe. Results from earlier configurations, upstream evaluations or other recipes retain their own identities and test conditions; they do not automatically qualify this revision.

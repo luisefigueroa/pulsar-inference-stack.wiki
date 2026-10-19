@@ -4,7 +4,7 @@ A long-context, text-only serving recipe for coding, chat and tool-using applica
 
 ## Publication status
 
-The DSpark recipe, spec `154ea172…`, is proposed to the Pulsar catalog in [Stack PR #63](https://github.com/luisefigueroa/pulsar-inference-stack/pull/63). Its image is published at `ghcr.io/luisefigueroa/deepseek-v41-flash-vllm-tp3`. The comparison recipe without speculation is measured here for reference and is not in the catalog. Passing baseline-v2 is an evaluation result, not a catalog classification.
+The DSpark recipe, spec `154ea172…`, is in the Pulsar catalog: [Stack PR #63](https://github.com/luisefigueroa/pulsar-inference-stack/pull/63) added it with its baseline-v2 evidence on October 19, 2026. Its catalog state is `candidate`. Its image is published at `ghcr.io/luisefigueroa/deepseek-v41-flash-vllm-tp3`. The comparison recipe without speculation is measured here for reference and is not in the catalog. Passing baseline-v2 is an evaluation result, not a catalog classification.
 
 ## At a glance
 
@@ -136,7 +136,7 @@ Check for subsequently published catalog results:
 
 ## Serve with Pulsar
 
-These steps apply once the catalog contribution is merged. Start from the public Stack checkout with the [installation prerequisites](https://github.com/luisefigueroa/pulsar-inference-stack/blob/6914b123410dd099f804b52242cd83eb83505d1d/docs/OPERATIONS.md#installation-prerequisites) installed, and run each operation separately.
+Start from the public Stack checkout with the [installation prerequisites](https://github.com/luisefigueroa/pulsar-inference-stack/blob/9eb08e78fb3815e0df7c9f6f7533917adc719e21/docs/OPERATIONS.md#installation-prerequisites) installed, and run each operation separately.
 
 ### 1. Confirm topology and select the recipe
 
@@ -200,6 +200,7 @@ Catalog recipe (DSpark):
 - Model revision: `1bae0e1088993b9b82de08f59de5be5a34e42170`
 - Image: `ghcr.io/luisefigueroa/deepseek-v41-flash-vllm-tp3@sha256:b0a66ba6b2762bdd7b9d04708e52aef1e170b296d2ef3fa4a37dfb62e8b0cc7d` (tag `dspark-005`). It is the comparison recipe's base image plus five Python-only layers: four make vLLM's DSpark draft path work at tensor parallelism 3 (the draft's vocabulary padding is derived from the target configuration and its attention-sink slices follow the padded heads; the draft receives the target's head-padding overrides; the fused-MoE bookkeeping accepts the draft's 128 experts on three ranks; the draft loader reads every checkpoint shard), and one carries the three frontend fixes above. No compiled artifact changed.
 - Baseline-v2 run: `db638d7043e34c5698e9f8b453bbe566`
+- Catalog: added by [Stack PR #63](https://github.com/luisefigueroa/pulsar-inference-stack/pull/63); documentation checked against Stack commit [`9eb08e7`](https://github.com/luisefigueroa/pulsar-inference-stack/commit/9eb08e78fb3815e0df7c9f6f7533917adc719e21), where `./pulsar models show` and `./pulsar models results` report this spec and its verified run.
 
 Comparison recipe (no speculation):
 

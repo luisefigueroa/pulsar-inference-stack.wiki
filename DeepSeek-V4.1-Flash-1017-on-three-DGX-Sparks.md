@@ -1,14 +1,14 @@
 # DeepSeek-V4.1-Flash-1017 on three DGX Sparks
 
-A long-context, text-only serving recipe for coding, chat and tool-using applications. It runs DeepSeek's DeepSeek-V4.1-Flash-1017 through vLLM across three DGX Spark GB10 systems with DSpark speculative decoding, which decodes three to four times faster on a single stream than a measured variant of the same recipe without speculation. The recipe passed Pulsar's baseline-v2 suite on October 19, 2026. A second DSpark recipe serves the model's native 1,048,576-token context with the same image and also passed baseline-v2 that day.
+A long-context, text-only serving recipe for coding, chat and tool-using applications. It runs DeepSeek's DeepSeek-V4.1-Flash-1017 through vLLM across three DGX Spark GB10 systems with DSpark speculative decoding, which decodes three to four times faster on a single stream than a measured variant of the same recipe without speculation. The recipe passed Pulsar's baseline-v2 suite on October 19, 2026. A second DSpark recipe serves the model's native 1,048,576-token context with the same image and also passed baseline-v2 that day. Both recipes are in the Pulsar catalog.
 
 ## Publication status
 
-The DSpark recipe, spec `154ea172…`, is in the Pulsar catalog: [Stack PR #63](https://github.com/luisefigueroa/pulsar-inference-stack/pull/63) added it with its baseline-v2 evidence on October 19, 2026. Its catalog state is `candidate`. Its image is published at `ghcr.io/luisefigueroa/deepseek-v41-flash-vllm-tp3`. The 1M-context recipe, spec `e5957c46…`, passed baseline-v2 on October 19, 2026. [Stack PR #66](https://github.com/luisefigueroa/pulsar-inference-stack/pull/66) proposes adding it to the catalog alongside the 500K recipe; until that PR is merged it is not in the catalog. The comparison recipe without speculation is measured here for reference and is not in the catalog. Passing baseline-v2 is an evaluation result, not a catalog classification.
+Both DSpark recipes are in the Pulsar catalog, each with its baseline-v2 evidence. [Stack PR #63](https://github.com/luisefigueroa/pulsar-inference-stack/pull/63) added the 500K recipe, spec `154ea172…`, on October 19, 2026. [Stack PR #66](https://github.com/luisefigueroa/pulsar-inference-stack/pull/66) added the 1M-context recipe, spec `e5957c46…`, alongside it the same day. Both have catalog state `candidate` and share one image, published at `ghcr.io/luisefigueroa/deepseek-v41-flash-vllm-tp3`. The comparison recipe without speculation is measured here for reference and is not in the catalog. Passing baseline-v2 is an evaluation result, not a catalog classification.
 
 ## At a glance
 
-| Item | Catalog recipe (DSpark) | 1M-context recipe (DSpark, proposed) | Comparison recipe (no speculation) |
+| Item | 500K recipe (DSpark) | 1M-context recipe (DSpark) | Comparison recipe (no speculation) |
 |---|---|---|---|
 | Model | `deepseek-ai/DeepSeek-V4.1-Flash-1017`, revision `1bae0e10`; sparse MoE with Engram memory tables | same | same |
 | Hardware | 3 × NVIDIA DGX Spark GB10, connected over RoCE v2 | same | same |
@@ -50,7 +50,7 @@ All results below apply to the exact specs listed under [Exact recipe identity](
 
 Pulsar's baseline-v2 suite has five graded criteria: snapshot-manifest identity (zero unmatched files), a serving-integration smoke (health, warmup and a completion), a GSM8K subset (100 questions from the pinned dataset, greedy, reasoning on, accuracy at least 0.5), a performance snapshot (all required concurrency levels complete) and a one-hour soak at concurrency 8 with zero request errors. Greedy repeatability is a retained diagnostic, not a graded criterion.
 
-| Criterion | Catalog recipe (run `db638d70…`) | 1M-context recipe (run `b380677c…`) | Comparison recipe (run `66162be4…`) |
+| Criterion | 500K recipe (run `db638d70…`) | 1M-context recipe (run `b380677c…`) | Comparison recipe (run `66162be4…`) |
 |---|---|---|---|
 | Snapshot-manifest identity | pass | pass | pass |
 | Serving-integration smoke | pass | pass | pass |
@@ -59,7 +59,7 @@ Pulsar's baseline-v2 suite has five graded criteria: snapshot-manifest identity 
 | Soak, concurrency 8, at least 3,600 s | **266 requests, 0 errors** in 3,605 s | **263 requests, 0 errors** in 3,605 s | **182 requests, 0 errors** in 3,605 s |
 | Retained diagnostic: greedy repeatability, 30 captures | 30/30 identical | 30/30 identical | 30/30 identical |
 
-The GSM8K questions are the first 100 of the test split in SHA-256 order from [openai/gsm8k](https://huggingface.co/datasets/openai/gsm8k/tree/740312add88f781978c0658806c59bc2815b9866), revision `740312add88f781978c0658806c59bc2815b9866`, graded by the final number. Both recipes missed the same three questions. The catalog recipe also missed two others: an earlier spec with the identical engine and the same rendered prompts missed only one of them, so these differences are run-to-run variation in long greedy reasoning traces rather than an accuracy change. The 1M-context recipe missed the same three plus one of those two.
+The GSM8K questions are the first 100 of the test split in SHA-256 order from [openai/gsm8k](https://huggingface.co/datasets/openai/gsm8k/tree/740312add88f781978c0658806c59bc2815b9866), revision `740312add88f781978c0658806c59bc2815b9866`, graded by the final number. Both recipes missed the same three questions. The 500K recipe also missed two others: an earlier spec with the identical engine and the same rendered prompts missed only one of them, so these differences are run-to-run variation in long greedy reasoning traces rather than an accuracy change. The 1M-context recipe missed the same three plus one of those two.
 
 Performance snapshot, 512 input tokens and 256 output tokens per request, median values:
 
@@ -87,7 +87,7 @@ TTFT at concurrency above one is dominated by queueing, because one sequence dec
 
 Private diagnostics outside the graded suite, single stream, greedy, thinking off. Each prompt is synthetic filler with 20 key–value pairs and three needles (start, middle and end); the control rungs also compare decode-time logprobs with prefill-time logprobs at several split points.
 
-| Probe | Catalog recipe (DSpark) | Comparison recipe |
+| Probe | 500K recipe (DSpark) | Comparison recipe |
 |---|---|---|
 | 8K control, 7,966 prompt tokens | 20/20 keys, 3/3 needles; TTFT 17.0 s; decode 37.7 tokens/s; inter-token median 21.6 ms | 20/20, 3/3; TTFT 16.3 s; decode 13.3 tokens/s; inter-token median 68.7 ms |
 | 64K control, 63,916 prompt tokens | 20/20, 3/3; TTFT 121.1 s; decode 52.7 tokens/s; inter-token median 17.2 ms; KV peak 12 % | not run |
@@ -101,7 +101,7 @@ The 1M-context recipe, same probe design:
 
 | Probe | 1M-context recipe (DSpark) |
 |---|---|
-| 8K control, 7,966 prompt tokens | 20/20 keys, 3/3 needles; TTFT 16.7 s; decode 37.5 tokens/s; output identical, token for token, to the catalog recipe's |
+| 8K control, 7,966 prompt tokens | 20/20 keys, 3/3 needles; TTFT 16.7 s; decode 37.5 tokens/s; output identical, token for token, to the 500K recipe's |
 | 1M long, 1,046,914 prompt tokens | 20/20, 3/3; **TTFT 2,497 s (41.6 minutes)**; decode 54.3 tokens/s; inter-token median 19.2 ms; KV peak 96.1 %; no preemption |
 
 Prefill slows to about 419 prompt tokens per second at 1M, because the sparse indexer scores each query against a compressed history that grows with the context. Decode speed does not change with context length.
@@ -124,7 +124,7 @@ The greedy retrieval prompts are an upper band. The sampled phase, at 3.47 accep
 
 Six checks against the chat completions API passed on all three recipes: the default reasoning effort, reasoning split into `reasoning` content, reasoning in streamed deltas, thinking disabled per request, a tool call, and a tool round trip. The DSpark recipe streams several tokens per delta (about 5.4 on average) and the `deepseek_v41` parsers handled that.
 
-The catalog recipe's image also carries three upstream vLLM frontend fixes the comparison recipe's image lacks:
+The DSpark recipes' image also carries three upstream vLLM frontend fixes the comparison recipe's image lacks:
 
 - **Reasoning effort words** render at DeepSeek's documented values (`low` 50, `high` and `xhigh` 75, `max` 100). Before the fix, `high` rendered 50. The server default is the integer 75 and is unchanged. (vLLM #58316)
 - **Tool parameters without the `string=` attribute** keep their value instead of being dropped. (vLLM #56271)
@@ -138,7 +138,7 @@ The catalog recipe's image also carries three upstream vLLM frontend fixes the c
 
 ### Operating headroom
 
-Memory on the three nodes was sampled four times per second throughout the catalog recipe's trial, from the service swap through the end of its baseline-v2 run (90,438 samples). The first node's available memory never fell below **2.86 GiB** (about 100 s into the 64K prefill, briefly) and stayed above 3.34 GiB during the 499K probe; the other two nodes stayed above 7.9 and 6.5 GiB; swap use peaked at 7.0 GiB on the first node; no out-of-memory kill occurred. The comparison recipe's first-node minimum during its own 499K probe was 6.19 GiB. These were measured with the maintainer's tooling also running on the first node, under the default host policy.
+Memory on the three nodes was sampled four times per second throughout the 500K recipe's trial, from the service swap through the end of its baseline-v2 run (90,438 samples). The first node's available memory never fell below **2.86 GiB** (about 100 s into the 64K prefill, briefly) and stayed above 3.34 GiB during the 499K probe; the other two nodes stayed above 7.9 and 6.5 GiB; swap use peaked at 7.0 GiB on the first node; no out-of-memory kill occurred. The comparison recipe's first-node minimum during its own 499K probe was 6.19 GiB. These were measured with the maintainer's tooling also running on the first node, under the default host policy.
 
 The 1M-context recipe leaves the first node about 2.6 GiB less memory at idle. Across its 1M probe its available memory fell to **1.49 GiB** for a moment while the prompt was built, and during its baseline-v2 run to **1.44 GiB** in the gate phase; it stayed above 2.80 GiB through the soak. Swap use peaked at 6.6 GiB, the other two nodes stayed above 4.6 GiB, and no out-of-memory kill occurred. Pulsar's launch memory check passed with only 0.59 and 0.94 GiB to spare on the first node at its two starts. Other memory use on that node can make a start refuse or push a long request into swap.
 
@@ -160,8 +160,6 @@ Check for subsequently published catalog results:
 ./pulsar models results e5957c46d433180640165d888f7543ee31cb81dfb725e93b6259a4c83827dc60
 ```
 
-The second command reports the 1M-context recipe once Stack PR #66 is merged.
-
 ## Serve with Pulsar
 
 Start from the public Stack checkout with the [installation prerequisites](https://github.com/luisefigueroa/pulsar-inference-stack/blob/9eb08e78fb3815e0df7c9f6f7533917adc719e21/docs/OPERATIONS.md#installation-prerequisites) installed, and run each operation separately.
@@ -175,7 +173,7 @@ SPEC=154ea1726af4dd9f4a9e4ef14be4d476d0c7082ff0851b6e5ab19e8921dd8b3f
 ./pulsar models show "$SPEC"
 ```
 
-For the 1M-context recipe, set `SPEC=e5957c46d433180640165d888f7543ee31cb81dfb725e93b6259a4c83827dc60` instead, after Stack PR #66 is merged. Both recipes use the same model files and image.
+For the 1M-context recipe, set `SPEC=e5957c46d433180640165d888f7543ee31cb81dfb725e93b6259a4c83827dc60` instead. Both recipes use the same model files and image.
 
 Confirm the intended three serving nodes and RoCE connectivity. Pulsar uses the first required number of confirmed nodes for ordinary multi-node serving.
 
@@ -224,7 +222,7 @@ For this three-node recipe, omit `--node` from preparation, image, start, status
 
 ## Exact recipe identity
 
-Catalog recipe (DSpark):
+500K recipe (DSpark):
 
 - Spec: `154ea1726af4dd9f4a9e4ef14be4d476d0c7082ff0851b6e5ab19e8921dd8b3f`
 - Model revision: `1bae0e1088993b9b82de08f59de5be5a34e42170`
@@ -232,14 +230,14 @@ Catalog recipe (DSpark):
 - Baseline-v2 run: `db638d7043e34c5698e9f8b453bbe566`
 - Catalog: added by [Stack PR #63](https://github.com/luisefigueroa/pulsar-inference-stack/pull/63); documentation checked against Stack commit [`9eb08e7`](https://github.com/luisefigueroa/pulsar-inference-stack/commit/9eb08e78fb3815e0df7c9f6f7533917adc719e21), where `./pulsar models show` and `./pulsar models results` report this spec and its verified run.
 
-1M-context recipe (DSpark, proposed):
+1M-context recipe (DSpark):
 
 - Spec: `e5957c46d433180640165d888f7543ee31cb81dfb725e93b6259a4c83827dc60`
 - Model revision: `1bae0e1088993b9b82de08f59de5be5a34e42170`
-- Image: the catalog recipe's image, digest `sha256:b0a66ba6…`
+- Image: the 500K recipe's image, digest `sha256:b0a66ba6…`
 - Baseline-v2 run: `b380677cc1f74b63a9e2cf408303793b`
-- Catalog: proposed in [Stack PR #66](https://github.com/luisefigueroa/pulsar-inference-stack/pull/66), not yet merged.
-- The spec differs from the catalog recipe's only in `--max-model-len` (1,048,576) and `--kv-cache-memory-bytes` (3,544,186,880).
+- Catalog: added by [Stack PR #66](https://github.com/luisefigueroa/pulsar-inference-stack/pull/66); documentation checked against Stack commit [`769a40d`](https://github.com/luisefigueroa/pulsar-inference-stack/commit/769a40df13d117d2fd145b32ef2485eb99fc1390), where `./pulsar models show` and `./pulsar models results` report this spec and its verified run.
+- The spec differs from the 500K recipe's only in `--max-model-len` (1,048,576) and `--kv-cache-memory-bytes` (3,544,186,880).
 
 Comparison recipe (no speculation):
 

@@ -24,7 +24,7 @@ Both DSpark recipes are in the Pulsar catalog, each with its baseline-v2 evidenc
 | Sampling defaults | Temperature `1.0`, top-p `1.0` | same | same |
 | Speculative decoding | DSpark (the checkpoint's bundled draft stages), 5 speculative tokens, probabilistic drafting, standard rejection sampling, adaptive verification off | same | None |
 | Runtime | vLLM, eager execution, prefix caching off, FlashInfer sampler off; five Python-only overlay layers | same image | vLLM, same settings, base image only |
-| Measurement status | Baseline-v2 pass plus long-context probes and acceptance below | Baseline-v2 pass plus a 1M-token probe below | Baseline-v2 pass plus long-context probes below |
+| Measurement status | Baseline-v2 pass plus long-context probes and acceptance below | Baseline-v2 pass plus a 1M-token probe and an eight-rung context ladder below | Baseline-v2 pass plus long-context probes below |
 
 Model capabilities: [upstream model card](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1017/blob/1bae0e1088993b9b82de08f59de5be5a34e42170/README.md). Serving settings: the pinned specs listed under [Exact recipe identity](#exact-recipe-identity).
 
@@ -44,7 +44,7 @@ See [vLLM argument definitions](https://docs.vllm.ai/en/latest/cli/serve/) for c
 
 ## Measured results
 
-All results below apply to the exact specs listed under [Exact recipe identity](#exact-recipe-identity), measured on October 18 and 19, 2026 against the running three-node service, with every rank observed before and after each run. They do not constitute catalog qualification or a sustained production-stability claim.
+All results below apply to the exact specs listed under [Exact recipe identity](#exact-recipe-identity), measured on October 18 and 19, 2026 (the context ladder on October 29) against the running three-node service, with every rank observed before and after each run. They do not constitute catalog qualification or a sustained production-stability claim.
 
 ### Baseline-v2 suite
 
@@ -106,6 +106,21 @@ The 1M-context recipe, same probe design:
 
 Prefill slows to about 419 prompt tokens per second at 1M, because the sparse indexer scores each query against a compressed history that grows with the context. Decode speed does not change with context length.
 
+On October 29, 2026, an eight-rung context ladder measured the 1M-context recipe with one request per rung: the target size doubles from 8,192 tokens, and the last rung, 1,037,834, sits just below the configured limit. It uses the same prompt design, greedy with thinking off and at most 256 output tokens, and is likewise a private diagnostic outside the graded suite. Pulsar's status check reported the service running, healthy and verified before the first rung and after every rung.
+
+| Rung (prompt tokens) | TTFT (s) | Prefill (prompt tokens/s) | Decode (tokens/s) | Inter-token median (ms) | KV peak |
+|---:|---:|---:|---:|---:|---:|
+| 8,088 | 18.6 | 435 | 61.6 | 17.4 | 1.3 % |
+| 16,323 | 30.3 | 539 | 51.5 | 17.7 | 2.1 % |
+| 32,700 | 60.8 | 538 | 54.2 | 17.3 | 3.6 % |
+| 65,501 | 121.2 | 541 | 52.1 | 17.7 | 6.6 % |
+| 130,992 | 250.5 | 523 | 61.2 | 17.4 | 12.5 % |
+| 262,132 | 518.5 | 506 | 61.4 | 17.9 | 24.6 % |
+| 524,245 | 1,098.6 | 477 | 53.6 | 18.2 | 48.6 % |
+| 1,037,813 | **2,408.9 (40.1 minutes)** | 431 | 57.0 | 19.0 | 95.5 % |
+
+Every rung retrieved all 20 keys in order and all three needles, stopped on its own after 211 tokens, and had no preemption. At the first rung, 12 decode-versus-prefill logprob comparisons had a maximum delta of 4.1e-6 and no argmax mismatch. Prefill held near 540 prompt tokens per second from 16K to 64K and then slowed with the context, to 431 at the last rung, in line with the 1M probe above; from 16K on, each doubling took 2.0 to 2.2 times as long. Decode stayed between 51 and 62 tokens per second with no trend in context length, and the last rung's KV peak is close to the 1M probe's 96.1 %.
+
 ### DSpark acceptance
 
 With five speculative tokens, each verification step accepts between one and six tokens. Counters from the service's metrics endpoint, bracketed per phase:
@@ -142,6 +157,8 @@ Memory on the three nodes was sampled four times per second throughout the 500K 
 
 The 1M-context recipe leaves the first node about 2.6 GiB less memory at idle. Across its 1M probe its available memory fell to **1.49 GiB** for a moment while the prompt was built, and during its baseline-v2 run to **1.44 GiB** in the gate phase; it stayed above 2.80 GiB through the soak. Swap use peaked at 6.6 GiB, the other two nodes stayed above 4.6 GiB, and no out-of-memory kill occurred. Pulsar's launch memory check passed with only 0.59 and 0.94 GiB to spare on the first node at its two starts. Other memory use on that node can make a start refuse or push a long request into swap.
 
+Through the context ladder, sampled four times per second, the first node's available memory stayed above **3.88 GiB** and the other two nodes' above 6.70 and 5.53 GiB. Swap use peaked at 5.84 GiB on the first node, and no out-of-memory kill occurred.
+
 ### Remaining coverage
 
 | Area | Current coverage |
@@ -149,7 +166,7 @@ The 1M-context recipe leaves the first node about 2.6 GiB less memory at idle. A
 | Stability | One-hour soaks at concurrency 8 with zero errors on all three recipes (266, 263 and 182 requests); no longer soak and no failure-rate result |
 | Accuracy | GSM8K subset only; no long-context reasoning benchmark such as AA-LCR, and no coding or agentic benchmark on these exact recipes |
 | Performance | Single-sequence recipes: per-request decode and queueing behaviour measured; no multi-sequence throughput |
-| Latency | Time to first token and inter-token medians at 8K, 64K and 499K, and at 1M on the 1M-context recipe; no tail-latency qualification |
+| Latency | Time to first token and inter-token medians at 8K, 64K and 499K, and on the 1M-context recipe at every doubling from 8K to 1M; one request per size, no tail-latency qualification |
 | Speculation | Single-stream speedup and acceptance measured; adaptive verification, block rejection and CUDA graphs not used or measured |
 | Operating headroom | First-node minimum available memory measured during the probes and soak as above; no guarded-serving enforcement in this recipe |
 

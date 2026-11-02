@@ -1,6 +1,6 @@
 # NVIDIA Nemotron 3.5 Super VL on one and two DGX Sparks
 
-Two serving recipes for NVIDIA's Nemotron 3.5 Super VL, a 120B-parameter (12B active) Mamba-2–Transformer hybrid mixture-of-experts vision-language model, quantized to NVFP4. Both run the official vLLM v0.32.0 image with the model's native multi-token-prediction (MTP) head for speculative decoding and the native 1,048,576-token context. One recipe fits the model on a single DGX Spark GB10; the other splits it across two Sparks with tensor parallelism over RoCE v2, which makes a single request decode about 1.6 times faster. Both passed Pulsar's baseline-v2 suite on October 29 and 30, 2026, and both are in the Pulsar catalog.
+Two serving recipes for NVIDIA's Nemotron 3.5 Super VL, a 120B-parameter (12B active) Mamba-2–Transformer hybrid mixture-of-experts vision-language model, quantized to NVFP4. Both run the official vLLM v0.32.0 image with the model's native multi-token-prediction (MTP) head for speculative decoding and the native 1,048,576-token context. One recipe fits the model on a single DGX Spark GB10; the other splits it across two Sparks with tensor parallelism over RoCE v2, which makes a single request decode about 1.6 times faster. Both passed Pulsar's baseline-v2 suite on October 29 and 30, 2026, and both are in the Pulsar catalog. On GPQA-Diamond, the two-Spark recipe scored 89.14% over four repeats of the 198 questions.
 
 ## Publication status
 
@@ -22,7 +22,7 @@ Both recipes are in the Pulsar catalog, each with its baseline-v2 evidence. [Sta
 | Sampling defaults | Temperature `1.0`, top-p `0.95`, from the checkpoint's generation configuration | same |
 | Speculative decoding | Native MTP head, 5 speculative tokens | same |
 | Runtime | vLLM v0.32.0 official image; CUDA graphs and `torch.compile`; prefix caching with Mamba `align` mode and shared-prefix checkpoints; fp16 Mamba state cache with stochastic rounding | same, plus NCCL over InfiniBand/RoCE |
-| Measurement status | Baseline-v2 pass and API checks below | Baseline-v2 pass and API checks below |
+| Measurement status | Baseline-v2 pass and API checks below | Baseline-v2 pass, API checks and GPQA-Diamond 89.14% below |
 
 Model capabilities: [upstream model card](https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-NVFP4/blob/da5b2650a835292c678994a1fa3fb653250fb508/README.md). Serving settings: the pinned specs listed under [Exact recipe identity](#exact-recipe-identity).
 
@@ -40,7 +40,7 @@ See [vLLM argument definitions](https://docs.vllm.ai/en/latest/cli/serve/) for c
 
 ## Measured results
 
-All results below apply to the exact specs listed under [Exact recipe identity](#exact-recipe-identity), measured on October 29 and 30, 2026 against the running service, with every rank observed before and after each run. They do not constitute a sustained production-stability claim.
+All results below apply to the exact specs listed under [Exact recipe identity](#exact-recipe-identity), measured on October 29 and 30, 2026 (GPQA-Diamond from October 31 to November 1) against the running service, with every rank observed before and after each run. They do not constitute a sustained production-stability claim.
 
 ### Baseline-v2 suite
 
@@ -67,6 +67,44 @@ Performance snapshot, 512 input tokens and 256 output tokens per request, median
 | 8 | 16 | 1.45 | 33.4 | 224.9 | 0.67 | 45.5 | 306.7 |
 
 Decode speed is the per-request median over the generated tokens; aggregate is the total generated tokens divided by the level's wall time. The two-Spark recipe's aggregate throughput is 36 to 54 % higher at every level, and its time to first token is lower except at concurrency 2. These are single short campaigns, not confidence intervals.
+
+### GPQA-Diamond graduate-level science questions
+
+In a session that ended on November 1, 2026, the two-Spark recipe (spec `27dc06de…`) scored **89.14%** on GPQA-Diamond: 706 of 792 attempts were correct over 4 repeats of all 198 questions, with a 95% Wilson interval of 86.8–91.1%. The run is labelled "GPQA-Diamond via NeMo Evaluator at ea35ba36, prompt and scorer as pinned, sampling and repeats as recorded". Every attempt finished, the service passed all 5 Stack checks, and the engine's grading matched Workbench's for every question.
+
+| Measure | Two-Spark recipe (TP2) |
+|---|---|
+| Accuracy over planned attempts | 89.14% (706/792) |
+| 95% Wilson interval | 86.8–91.1% |
+| Accuracy over completed attempts | 89.14% (706/792) |
+| Accuracy per repeat | 89.90%, 87.88%, 89.90%, 88.89% |
+| Answers cut at the output cap | 3 of 792 |
+| Attempts timed out or failed | 0 timed out, 0 failed |
+| Run time | 24.8 h at 8 concurrent requests |
+
+**Method.** The dataset is [`Idavidrein/gpqa`](https://huggingface.co/datasets/Idavidrein/gpqa/tree/83022cefff930aea54f654c0b282e74b9eeda5c6), revision `83022cef…`, file `gpqa_diamond.csv`, all 198 rows in file order, with each question's four answers shuffled once with a fixed seed. NeMo Evaluator ran at commit [`ea35ba36`](https://github.com/NVIDIA-NeMo/Evaluator/tree/ea35ba36756abd59de201f60af8a2feba014744d) with its prompt and scorer as pinned: the first `Answer:` followed by a letter from A to D is the answer. Requests used thinking on, temperature **1.0**, top-p **0.95**, an output cap of **131,072 tokens** and a **12,600-second** request limit, with 8 in flight. Repeats of one question are not independent, so the interval is a rough guide to precision, not a test between recipes.
+
+**Published reference.** NVIDIA reports **89.90%** for this checkpoint ([model card at revision `da5b2650`](https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-NVFP4/blob/da5b2650a835292c678994a1fa3fb653250fb508/README.md)).
+
+| | This result | Published |
+|---|---|---|
+| Score | 89.14% | 89.90% |
+| Harness | NeMo Evaluator `ea35ba36` through Pulsar Workbench | NeMo Gym ([model card](https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-NVFP4/blob/da5b2650a835292c678994a1fa3fb653250fb508/README.md)) |
+| Prompt and answer extraction | The first `Answer:` followed by a letter from A to D is the answer | The prompt asks for a last line `Answer: A/B/C/D` ([prompt](https://github.com/NVIDIA-NeMo/Gym/blob/ae8d388dda62f40fe8b8105bf079be132383fe4d/benchmarks/prompts/eval/aai/mcq-4choices.yaml)); a lenient scorer takes the letter from the last `Answer:` line that names one ([GPQA config](https://github.com/NVIDIA-NeMo/Gym/blob/ae8d388dda62f40fe8b8105bf079be132383fe4d/benchmarks/gpqa/config.yaml), [scorer](https://github.com/NVIDIA-NeMo/Gym/blob/ae8d388dda62f40fe8b8105bf079be132383fe4d/resources_servers/mcqa/app.py)) |
+| Sampling | thinking on, temperature 1.0, top-p 0.95 | thinking on, temperature 1.0, top-p 0.95 ([`common.yaml`](https://github.com/NVIDIA-NeMo/Gym/blob/ac51e85139714f4ce80398037f5e5abe862cc568/nemotron_recipes/super-3.5/common.yaml)) |
+| Output cap | 131,072 tokens | none ([`common.yaml`](https://github.com/NVIDIA-NeMo/Gym/blob/ac51e85139714f4ce80398037f5e5abe862cc568/nemotron_recipes/super-3.5/common.yaml)) |
+| Repeats | 4 per question, one session | 8 per question ([`gpqa.yaml`](https://github.com/NVIDIA-NeMo/Gym/blob/ac51e85139714f4ce80398037f5e5abe862cc568/nemotron_recipes/super-3.5/gpqa.yaml)); each published number is the mean of two runs ([reproducibility notes](https://github.com/NVIDIA-NeMo/Gym/blob/ac51e85139714f4ce80398037f5e5abe862cc568/nemotron_recipes/super-3.5/reproducibility.md), written for the BF16 checkpoint) |
+| Serving | vLLM v0.32.0 on two DGX Spark GB10s, tensor parallelism 2 | vLLM 0.30.0 on one node of 4 GPUs ([reproducibility notes](https://github.com/NVIDIA-NeMo/Gym/blob/ac51e85139714f4ce80398037f5e5abe862cc568/nemotron_recipes/super-3.5/reproducibility.md), written for the BF16 checkpoint); the model card says its BF16 and NVFP4 evaluations held all configs, harnesses and other non-model parameters static |
+
+This result is a reference point, not a reproduction of the published score.
+
+**Limits.**
+
+- This result is not catalog evidence. The catalog holds baseline-v2 runs, and benchmark results change no catalog metadata.
+- No question, answer choice or reference answer appears on this page, as the dataset's terms ask.
+- The scorer rejects the dollar-wrapped `Answer: $B$` that its own prompt suggests. 3 answers took that form and all held the expected letter; counting them as correct gives 89.52% (709/792).
+- An answer cut at the output cap usually lacks its answer line and scores 0, so cuts measure the cap as well as the model.
+- During the run each stream decoded at about 17.4 tokens per second at 8 concurrent requests.
 
 ### API behaviour
 
@@ -105,10 +143,10 @@ Available host memory was read once after start; it was not sampled through the 
 | Area | Current coverage |
 |---|---|
 | Stability | One-hour soaks at concurrency 8 with zero errors (1,195 and 1,675 requests); no longer soak and no failure-rate result |
-| Accuracy | GSM8K subset only; no long-context, vision, coding or agentic benchmark on these exact recipes |
+| Accuracy | GSM8K subset on both recipes; GPQA-Diamond on the two-Spark recipe only; no long-context, vision, coding or agentic benchmark on these exact recipes |
 | Performance | Baseline performance snapshot at concurrency 1 to 8; no sustained-throughput or tail-latency qualification |
 | Long context | Not exercised above the baseline's prompts |
-| Speculation | Native MTP only; acceptance not characterized on representative workloads; the model card's LiLiCorr drafter not measured |
+| Speculation | Native MTP only. On the two-Spark recipe at concurrency 8, MTP yielded 3.16 tokens per decode step on GPQA-Diamond's reasoning and 5.99 on the performance snapshot's synthetic prompts; other workloads not characterized; the model card's LiLiCorr drafter not measured |
 | Operating headroom | One-off host-memory readings only; no sampled minimum |
 
 Check for subsequently published catalog results:

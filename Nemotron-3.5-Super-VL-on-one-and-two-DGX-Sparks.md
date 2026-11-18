@@ -68,6 +68,8 @@ Performance snapshot, 512 input tokens and 256 output tokens per request, median
 
 Decode speed is the per-request median over the generated tokens; aggregate is the total generated tokens divided by the level's wall time. The two-Spark recipe's aggregate throughput is 36 to 54 % higher at every level, and its time to first token is lower except at concurrency 2. These are single short campaigns, not confidence intervals.
 
+The snapshot's prompts are synthetic: each asks the model to repeat a word sequence, at temperature 0. MTP's drafts are almost always accepted on such text, so these figures compare the two recipes with each other and do not give the speed on ordinary text. On the two-Spark recipe at concurrency 8, MTP yielded 5.99 tokens per decode step on these prompts and 3.16 on GPQA-Diamond's reasoning, where each stream decoded at about 17.4 tokens per second against 45.5 here (see [Remaining coverage](#remaining-coverage)).
+
 ### GPQA-Diamond graduate-level science questions
 
 In a session that ended on November 1, 2026, the two-Spark recipe (spec `27dc06de…`) scored **89.14%** on GPQA-Diamond: 706 of 792 attempts were correct over 4 repeats of all 198 questions, with a 95% Wilson interval of 86.8–91.1%. The run is labelled "GPQA-Diamond via NeMo Evaluator at ea35ba36, prompt and scorer as pinned, sampling and repeats as recorded". Every attempt finished, the service passed all 5 Stack checks, and the engine's grading matched Workbench's for every question.

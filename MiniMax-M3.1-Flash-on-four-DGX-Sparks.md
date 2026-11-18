@@ -71,6 +71,8 @@ Performance snapshot, 512 input tokens and 256 output tokens per request, median
 
 Decode speed is the per-request median over the generated tokens; aggregate is the total generated tokens divided by the level's wall time. These are single short campaigns, not confidence intervals.
 
+The snapshot's prompts are synthetic: each asks the model to repeat a word sequence, at temperature 0. How many drafted tokens DSpark accepts depends on the text, and acceptance was not measured on this workload, so these figures do not give the speed on ordinary text. For one session on prompts made from technical documentation, see [Single-session speed](#single-session-speed): 29.5 to 39.1 tokens per second.
+
 ### Long context
 
 A context ladder sent one request at each length, each prompt with 20 planted values and 3 hidden sentences to recall, thinking off. Every rung passed: all 20 values and 3 sentences were returned, and the server counted the planned prompt length.

@@ -1,6 +1,6 @@
 # DeepSeek-V4.1-Flash-1017 on three DGX Sparks
 
-A long-context, text-only serving recipe for coding, chat and tool-using applications. It runs DeepSeek's DeepSeek-V4.1-Flash-1017 through vLLM across three DGX Spark GB10 systems with DSpark speculative decoding, which decodes three to four times faster on a single stream than a measured variant of the same recipe without speculation. The recipe passed Pulsar's baseline-v2 suite on October 19, 2026. A second DSpark recipe serves the model's native 1,048,576-token context with the same image and also passed baseline-v2 that day. Both recipes are in the Pulsar catalog.
+A long-context, text-only serving recipe for coding, chat and tool-using applications. It runs DeepSeek's DeepSeek-V4.1-Flash-1017 through vLLM across three DGX Spark GB10 systems with DSpark speculative decoding. On greedy requests with synthetic prompts, it decodes about three to four times faster on a single stream than a measured variant of the same recipe without speculation. The recorded gain on other workloads is smaller, about 1.5 to 2 times (see [Baseline-v2 suite](#baseline-v2-suite)), and no decode speed was measured on sampled or natural text. The recipe passed Pulsar's baseline-v2 suite on October 19, 2026. A second DSpark recipe serves the model's native 1,048,576-token context with the same image and also passed baseline-v2 that day. Both recipes are in the Pulsar catalog.
 
 ## Publication status
 
@@ -83,6 +83,10 @@ Its per-request decode is 1.5 to 5 % below the 500K recipe's in this one run, wh
 
 TTFT at concurrency above one is dominated by queueing, because one sequence decodes at a time. Decode speed is the per-request median over the generated tokens; aggregate is the total generated tokens divided by the level's wall time.
 
+The snapshot's prompts are synthetic: each asks the model to repeat a word sequence, at temperature 0. How many drafted tokens DSpark accepts depends on the text, so the DSpark figures in both tables do not give the speed on ordinary text. Acceptance was not recorded for this workload. It was 3.47 tokens per step on sampled requests and 5.32 to 5.58 on the greedy probes (see [DSpark acceptance](#dspark-acceptance)). No decode speed was measured on sampled or natural text.
+
+Two baseline criteria compare the recipes on other workloads, by wall time and not by decode speed. The GSM8K subset, greedy natural-language reasoning, took 848 s on the 500K recipe and 1,679 s on the comparison recipe. The soak sends sampled requests at temperature 0.7 with random-word prompts of 64 to 4,096 words, and the 500K recipe completed 266 requests against 182 in the same hour. Both figures include prefill.
+
 ### Long-context probes
 
 Private diagnostics outside the graded suite, single stream, greedy, thinking off. Each prompt is synthetic filler with 20 key–value pairs and three needles (start, middle and end); the control rungs also compare decode-time logprobs with prefill-time logprobs at several split points.
@@ -145,7 +149,7 @@ The DSpark recipes' image also carries three upstream vLLM frontend fixes the co
 - **Tool parameters without the `string=` attribute** keep their value instead of being dropped. (vLLM #56271)
 - **Tool calls without the `calls` wrapper** are returned as tool calls instead of raw markup, and text after a tool block is dropped in streaming as it already was in non-streaming responses. (vLLM #55954)
 
-### Known differences
+### Known differences and limits
 
 - On GB10 the attention output projection stays in BF16; DeepSeek's reference quantizes it to FP8 with a kernel that needs SM100-class hardware.
 - The prompt encoder in this vLLM version differs from the 1017 reference encoder in edge cases: tool namespaces are not supported; a user turn that holds only tool results drops the current turn's reasoning when the request sends no tools; structured tool-result blocks are flattened to text; and the efforts `minimal` and `medium` are rejected.
@@ -167,7 +171,7 @@ Through the context ladder, sampled four times per second, the first node's avai
 | Accuracy | GSM8K subset only; no long-context reasoning benchmark such as AA-LCR, and no coding or agentic benchmark on these exact recipes |
 | Performance | Single-sequence recipes: per-request decode and queueing behaviour measured; no multi-sequence throughput |
 | Latency | Time to first token and inter-token medians at 8K, 64K and 499K, and on the 1M-context recipe at every doubling from 8K to 1M; one request per size, no tail-latency qualification |
-| Speculation | Single-stream speedup and acceptance measured; adaptive verification, block rejection and CUDA graphs not used or measured |
+| Speculation | Single-stream speedup measured on the greedy probes and on the snapshot's synthetic prompts; on other workloads only the GSM8K wall time and the soak's request count compare the recipes; acceptance measured on the greedy probes and on sampled API checks; decode speed on sampled or natural text not measured; adaptive verification, block rejection and CUDA graphs not used or measured |
 | Operating headroom | First-node minimum available memory measured during the probes and soak as above; no guarded-serving enforcement in this recipe |
 
 Check for subsequently published catalog results:
